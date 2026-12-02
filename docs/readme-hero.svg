@@ -1,0 +1,99 @@
+<svg width="1280" height="440" viewBox="0 0 1280 440" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter id="cardShadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000000" flood-opacity="0.14"/>
+    </filter>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0.5" y="0.5" width="1279" height="439" rx="16" fill="#F7F6F2" stroke="#D8D4C8"/>
+
+  <!-- Left Column: Brand Lockup -->
+  <g transform="translate(56, 62)">
+    <rect x="0.5" y="0.5" width="51" height="51" rx="11" fill="#141413" stroke="#2A2D34"/>
+    <rect x="10" y="12" width="32" height="7" rx="1.5" fill="#14B8A6"/>
+    <rect x="10" y="23" width="23" height="7" rx="1.5" fill="#0F766E"/>
+    <rect x="10" y="34" width="32" height="7" rx="1.5" fill="#F7F6F2"/>
+
+    <text x="66" y="32" fill="#141413" font-family="Instrument Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="34" font-weight="700" letter-spacing="-0.5">FillrKit</text>
+    <text x="67" y="49" fill="#0F766E" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="600" letter-spacing="0.4">CHROME EXTENSION · AUTOFILL &amp; SESSION TRANSFER</text>
+  </g>
+
+  <!-- Headline -->
+  <text x="56" y="164" fill="#141413" font-family="Instrument Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="25" font-weight="600">
+    <tspan x="56" dy="0">Record once. Replay complex web forms</tspan>
+    <tspan x="56" dy="34">and copy sessions across browser tabs.</tspan>
+  </text>
+
+  <!-- Subtitle -->
+  <text x="56" y="242" fill="#5C5A54" font-family="Instrument Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="14" font-weight="400">
+    <tspan x="56" dy="0">Handles searchable dropdowns, slow loading screens, dependent</tspan>
+    <tspan x="56" dy="22">fields, confirmation popups, and dynamic URLs automatically so you</tspan>
+    <tspan x="56" dy="22">never have to type the same test data twice.</tspan>
+  </text>
+
+  <!-- 3 User-Friendly Spec Pills -->
+  <g transform="translate(56, 336)">
+    <rect x="0" y="0" width="174" height="30" rx="6" fill="#FFFFFF" stroke="#D8D4C8"/>
+    <text x="14" y="19" fill="#141413" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="500">Works on Any Web App</text>
+
+    <rect x="184" y="0" width="186" height="30" rx="6" fill="#FFFFFF" stroke="#D8D4C8"/>
+    <text x="198" y="19" fill="#141413" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="500">Waits for Page Loading</text>
+
+    <rect x="380" y="0" width="184" height="30" rx="6" fill="#FFFFFF" stroke="#D8D4C8"/>
+    <text x="394" y="19" fill="#141413" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="500">Remembers Popup Clicks</text>
+  </g>
+
+  <!-- Right Column: Dark Autofill Preview Card -->
+  <g transform="translate(680, 52)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="544" height="236" rx="12" fill="#111214" stroke="#2A2D34"/>
+
+    <!-- Mini Icon 20x20 -->
+    <g transform="translate(20, 18)">
+      <rect x="0.5" y="0.5" width="19" height="19" rx="4" fill="#191B1F" stroke="#2A2D34"/>
+      <rect x="4" y="4.5" width="12" height="2.6" rx="0.6" fill="#14B8A6"/>
+      <rect x="4" y="8.7" width="8.5" height="2.6" rx="0.6" fill="#0F766E"/>
+      <rect x="4" y="12.9" width="12" height="2.6" rx="0.6" fill="#F7F6F2"/>
+    </g>
+
+    <text x="48" y="33" fill="#F3F2EE" font-family="Instrument Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="600">Active Scenario: Standard Checkout</text>
+
+    <rect x="372" y="17" width="152" height="22" rx="4" fill="#112E2B"/>
+    <text x="382" y="32" fill="#2DD4BF" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="500">/checkout/:id/details</text>
+
+    <!-- Fields Inset List -->
+    <rect x="20" y="54" width="504" height="162" rx="8" fill="#191B1F" stroke="#2A2D34"/>
+
+    <!-- Row 1 -->
+    <text x="34" y="76" fill="#F3F2EE" font-family="Instrument Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="11.5" font-weight="600">Destination Bank</text>
+    <text x="34" y="93" fill="#9B9991" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">Central Bank - Main Branch</text>
+    <text x="510" y="85" text-anchor="end" fill="#2DD4BF" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="500">Searchable List</text>
+    <line x1="20" y1="108" x2="524" y2="108" stroke="#2A2D34"/>
+
+    <!-- Row 2 -->
+    <text x="34" y="130" fill="#F3F2EE" font-family="Instrument Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="11.5" font-weight="600">Postal Code</text>
+    <text x="34" y="147" fill="#9B9991" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">10210 - Central District</text>
+    <text x="510" y="139" text-anchor="end" fill="#2DD4BF" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="500">Auto-Search</text>
+    <line x1="20" y1="162" x2="524" y2="162" stroke="#2A2D34"/>
+
+    <!-- Row 3 -->
+    <text x="34" y="184" fill="#F3F2EE" font-family="Instrument Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="11.5" font-weight="600">Service Fee</text>
+    <text x="34" y="201" fill="#9B9991" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">30.00</text>
+    <text x="510" y="193" text-anchor="end" fill="#2DD4BF" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="500">Dropdown</text>
+  </g>
+
+  <!-- Right Column Bottom: 2 Live Status Cards -->
+  <g transform="translate(680, 304)">
+    <rect x="0" y="0" width="265" height="82" rx="10" fill="#FFFFFF" stroke="#D8D4C8"/>
+    <text x="16" y="30" fill="#141413" font-family="Instrument Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12.5" font-weight="600">Smart Page Wait</text>
+    <rect x="206" y="15" width="44" height="20" rx="4" fill="#E6F4F1"/>
+    <text x="228" y="29" text-anchor="middle" fill="#0F766E" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="600">WAIT</text>
+    <text x="16" y="57" fill="#5C5A54" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">Pauses while the page loads</text>
+
+    <rect x="279" y="0" width="265" height="82" rx="10" fill="#FFFFFF" stroke="#D8D4C8"/>
+    <text x="295" y="30" fill="#141413" font-family="Instrument Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12.5" font-weight="600">Popup Auto-Click</text>
+    <rect x="484" y="15" width="44" height="20" rx="4" fill="#FEF3C7"/>
+    <text x="506" y="29" text-anchor="middle" fill="#B45309" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="600">AUTO</text>
+    <text x="295" y="57" fill="#5C5A54" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">Remembers your popup button</text>
+  </g>
+</svg>

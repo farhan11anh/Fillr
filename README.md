@@ -1,56 +1,60 @@
 <p align="center">
-  <img src="./public/icon/128.png" alt="FillrKit" width="72" height="72" />
+  <img src="./docs/readme-hero.svg" alt="FillrKit Hero Banner" width="100%" />
 </p>
 
-<h1 align="center">FillrKit</h1>
-
 <p align="center">
-  Chrome extension (Manifest V3) for recording, managing, and replaying complex web forms and transferring Local Storage across browser tabs.
+  <strong>FillrKit</strong> is a Manifest V3 Chrome extension for recording and replaying complex SPA forms and transferring <code>localStorage</code> across open browser tabs, with zero external servers or telemetry.
 </p>
 
 ---
 
-## Overview
+## Why FillrKit?
 
-FillrKit is built for developers and QA engineers who repeatedly test multi-step, dynamic, and framework-heavy web forms (including SPAs, Quasar Framework, Ant Design, Material UI, React Select, and native HTML). Instead of relying on simple value injection, FillrKit replays real user interactions, waits for asynchronous API inquiries to finish, and handles confirmation dialogs without manual intervention.
+Standard browser autofill and basic form-filler extensions assume static `<input>` elements on static URLs. Modern enterprise SPAs break those assumptions: dropdowns render inside `<body>` portals, fields stay `disabled` until an upstream API inquiry finishes, autocomplete inputs expect a leading code prefix instead of the full formatted label, and confirmation modals block interaction mid-flow.
 
-## Key Capabilities
+FillrKit is built specifically for that real-world behavior.
 
-- **Universal Form Recording & Autofill**: Supports native HTML inputs, Shadow DOM, iframes, ARIA comboboxes, and framework-specific widgets (`q-select`, `q-input`, `q-radio`, `q-checkbox`, `q-btn-toggle`, `q-tab`, Ant Design, MUI, React Select).
-- **Smart URL & Cross-Environment Matching**: Normalizes dynamic path segments (e.g., `/customer/101/edit` matches `/customer/102/edit`) and recognizes saved scenarios across different hosts sharing the same route and hash (e.g., dev vs. staging).
-- **Async Inquiry & Cascading Field Support**:
-  - Automatically pauses while page loading overlays (`.q-loading`, `.q-spinner`, `[aria-busy="true"]`) are active.
-  - Queries searchable autocomplete dropdowns using the leading code token (e.g., typing `10210` for `10210 - BENDUNGAN HILIR`), then selects the exact full-value match from the returned options.
-  - Uses multi-pass retries (up to 3 passes) to populate dependent fields that unlock after earlier selections.
-- **Page Modal Memory**: Detects confirmation modals on the page, pauses with a warning toast on the first run to learn which action button you click, and automatically clicks that action on subsequent autofill runs.
-- **In-Page Feedback & Error Recovery**: Displays a non-blocking progress toast while running and a persistent actionable popup with a one-click **Retry Failed** action if an inquiry fails after 3 retries.
-- **Multi-Scenario Management & Backup**: Save multiple test datasets per route (e.g., standard flow, proxy flow, edge cases) and export or import all scenarios as JSON.
-- **Local Storage Transfer**: Copy tokens, session keys, and configuration directly between open browser tabs, or export/import a single tab's `localStorage` as JSON.
-- **Light & Dark Theme**: Full support for Light, Dark, and System Auto themes across both the extension popup and in-page overlays.
+| Capability | FillrKit | Standard Browser Autofill / Basic Fillers |
+| --- | --- | --- |
+| **Framework Widgets** | Native HTML, Quasar (`q-select`, `q-input`, `q-radio`, `q-checkbox`, `q-btn-toggle`, `q-tab`), Ant Design, MUI, React Select, ARIA comboboxes | Basic `<input>`, `<textarea>`, `<select>` only |
+| **Async Inquiry & Loading** | Detects `.q-loading`, `.q-spinner`, and `[aria-busy="true"]` and pauses up to 15s before continuing | Fires all inputs immediately; values get overwritten or fail |
+| **Leading-Code Autocomplete** | Types the leading code token (e.g., `10210`) to trigger backend search, then selects the exact full-value option (`10210 - BENDUNGAN HILIR`) | Types full formatted label, returning zero API results |
+| **Cascading / Locked Fields** | Multi-pass execution (up to 3 passes) retries fields once upstream selections unlock them | Skips disabled fields permanently |
+| **Confirmation Modals** | Pauses with a warning toast, learns which button you click, and auto-clicks it on the next run | Unaware of modals; fails or stalls |
+| **Dynamic & Cross-Env URLs** | Normalizes numeric/UUID path IDs (`/customer/:id/edit`) and matches routes across different hosts (dev vs. staging) | Exact URL string match only |
+| **Shadow DOM & Iframes** | Recursively pierces open Shadow Roots and executes across all frames | Top-level light DOM only |
+| **Local Storage Transfer** | Copies `localStorage` directly between open tabs or exports/imports per-tab JSON | Not supported |
 
-## Tech Stack
+---
 
-| Layer | Technology |
-| --- | --- |
-| Extension Framework | [WXT](https://wxt.dev/) (Manifest V3) |
-| Popup UI | Vue 3 + TypeScript |
-| Bundler | Vite |
-| Testing | Vitest + jsdom |
-| Storage | Chrome Storage Local API |
+## Architecture
 
-## Installation
+<p align="center">
+  <img src="./docs/readme-architecture.svg" alt="FillrKit Execution Architecture" width="100%" />
+</p>
 
-### Option 1: From GitHub Releases (Recommended)
+FillrKit separates UI state, DOM traversal, and framework model access into four focused layers:
+
+1. **Popup & Local Storage (`entrypoints/popup/`, `utils/savedForm.ts`)**: A Vue 3 popup managing multi-scenario datasets per normalized route in `chrome.storage.local`, plus global JSON backup and tab-to-tab `localStorage` transfer.
+2. **Field Resolution (`utils/fieldUtils.ts`, `entrypoints/extractForm.content.ts`)**: Traverses light DOM, open Shadow Roots, and iframes via `deepQuerySelectorAll`, scoring candidates with a writable-first resolver (prioritizing editable controls over duplicate `readonly` / `disabled` fields).
+3. **Field Adapters & MAIN World RPC (`utils/fieldAdapters.ts`, `entrypoints/vueHelper.content.ts`)**: Pairs DOM interaction sequences with a lightweight `MAIN`-world RPC bridge (`GET_MODEL`, `SET_MODEL`, `SHOW_POPUP`) so Vue/Quasar reactive models and masks stay synchronized.
+4. **Runtime Guards (`utils/pageState.ts`, `utils/inPageFeedback.ts`, `entrypoints/fillSavedForm.content.ts`)**: Coordinates `waitForPageIdle()`, 3-pass retry for locked fields, confirmation modal auto-click memory, and isolated Shadow DOM feedback overlays (non-blocking progress toasts and persistent actionable error popups).
+
+---
+
+## Quick Start
+
+### Option A: Install from GitHub Releases (Recommended)
 
 No Node.js installation is required.
 
-1. Download the latest `fillr-kit-<version>-chrome.zip` asset from the [Releases](../../releases) page.
+1. Download `fillr-kit-<version>-chrome.zip` from the [Releases](../../releases) page.
    *(Do not download "Source code (zip)", as it does not contain the compiled extension.)*
-2. Extract the archive to a permanent folder on your machine. Do not delete this folder after loading, as Chrome reads the extension directly from it.
-3. Confirm the extracted folder contains `manifest.json`.
-4. Follow [Load into Google Chrome](#load-into-google-chrome) below.
+2. Extract the ZIP into a permanent folder on your computer. Keep this folder in place after loading, because Chrome reads the extension directly from it.
+3. Confirm `manifest.json` is inside the extracted folder.
+4. Load it in Chrome using the steps below.
 
-### Option 2: Build from Source
+### Option B: Build from Source
 
 Requires **Node.js 20.19+, 22.12+, or 24+**.
 
@@ -61,69 +65,79 @@ npm install
 npm run build
 ```
 
-The production bundle will be generated at `.output/chrome-mv3/`.
+The compiled Manifest V3 bundle is written to `.output/chrome-mv3/`.
 
 ### Load into Google Chrome
 
 1. Open Chrome and navigate to `chrome://extensions/`.
 2. Enable **Developer mode** in the top-right corner.
 3. Click **Load unpacked** in the top-left corner.
-4. Select your extracted release folder (Option 1) or `.output/chrome-mv3/` (Option 2).
-5. *(Optional)* Click the Chrome **Extensions** toolbar button and pin **FillrKit** for quick access.
+4. Select your extracted release folder (Option A) or `.output/chrome-mv3/` (Option B).
+5. *(Optional)* Pin **FillrKit** from the Chrome toolbar Extensions menu for single-click access.
 
-### Updating the Extension
+---
 
-1. Run `npm run build` (or overwrite your existing folder with the newly extracted release ZIP).
-2. Open `chrome://extensions/` and click the **Reload** icon on the **FillrKit** card.
-3. Refresh any open target tabs.
+## Usage
 
-## Usage Guide
-
-### Autofill Mode
+### 1. Autofill Mode
 
 1. Open your target web application (`http://` or `https://`).
 2. Fill out the form manually once.
-3. Open **FillrKit** and click **Record Current Form** to capture the current field values and selectors.
-4. Use **Active Scenario** (`New`, `Rename`, `Delete`) to organize multiple datasets for the same route.
-5. On a fresh form, click **Apply Autofill** or press the keyboard shortcut (`Ctrl+Shift+F` on Windows/Linux, `Cmd+Shift+F` on macOS).
-6. Use **Export JSON** / **Import JSON** in the footer to back up or migrate all scenarios across machines.
+3. Open **FillrKit** and click **Record Current Form** to capture all filled fields and their resilient selectors.
+4. Use **Active Scenario** (`New`, `Rename`, `Delete`) to store multiple datasets for the same route (e.g., standard transaction, proxy flow, edge cases).
+5. On an empty form, click **Apply Autofill** or press `Ctrl+Shift+F` (Windows/Linux) / `Cmd+Shift+F` (macOS).
+6. If a confirmation modal appears for the first time, FillrKit pauses with an amber **PAUSED** warning toast. Click your desired modal action once; FillrKit remembers it for the active scenario and auto-clicks it on subsequent runs.
+7. Use **Export JSON** and **Import JSON** in the popup footer to back up or move all scenarios across machines.
 
-### Local Storage Transfer Mode
+### 2. Local Storage Transfer Mode
 
 1. Switch to the **Local Storage** tab in the FillrKit header.
-2. Select a **Source Tab** and a **Target Tab**.
-3. Click **Start Transfer** to clear target storage, reload the target tab, inject the copied keys, and finalize synchronization.
-4. Alternatively, use **Export JSON** or **Import JSON** beside each tab selector to save or load `localStorage` via files.
+2. Choose a **Source Tab** and a **Target Tab**.
+3. Click **Start Transfer** to run the 4-step pipeline: clear target storage, reload target tab, inject copied keys, and finalize sync.
+4. Use **Export JSON** or **Import JSON** next to each tab selector for file-based session transfer.
 
-## Development & Release Scripts
+---
 
-| Command | Description |
+## Privacy & Local-Only Design
+
+- **Zero external servers**: All recorded scenarios, modal actions, and theme preferences stay strictly inside `chrome.storage.local` on your device.
+- **Password exclusion**: `input[type="password"]` fields are always skipped during recording.
+- **Redacted debug logs**: When Debug mode is enabled in the footer, sensitive values are redacted before logs can be copied.
+
+---
+
+## Development, Testing & Releases
+
+| Command | Purpose |
 | --- | --- |
 | `npm run dev` | Start WXT in development mode with live reload |
-| `npm run build` | Build production Chrome MV3 bundle into `.output/chrome-mv3/` |
+| `npm run build` | Build production Chrome MV3 bundle to `.output/chrome-mv3/` |
 | `npm run zip` | Build and package `.output/fillr-kit-<version>-chrome.zip` |
-| `npm test` | Run the Vitest unit test suite |
+| `npm test` | Run the Vitest unit test suite (35 tests across 5 suites) |
 
-### Automated Releases
+### Automated GitHub Releases
 
-Version metadata is managed in a single place: `package.json` (`wxt.config.ts` reads `version` directly from it).
+Version metadata is managed in one place: `package.json` (`wxt.config.ts` imports `version` directly from it).
 
-To publish a new release:
+```bash
+# 1. Bump "version" in package.json and commit
+# 2. Push a v* tag to trigger .github/workflows/release.yml
+git tag v1.0.8
+git push origin v1.0.8
+```
 
-1. Update `"version"` in `package.json` and commit your changes.
-2. Push a version tag starting with `v`:
-   ```bash
-   git tag v1.0.8
-   git push origin v1.0.8
-   ```
-3. The GitHub Actions workflow (`.github/workflows/release.yml`) automatically runs tests, builds the ZIP with `npm run zip`, creates the GitHub Release, and attaches `fillr-kit-<version>-chrome.zip`.
+GitHub Actions automatically runs `npm test`, builds the archive via `npm run zip`, creates the GitHub Release with generated notes, and attaches `fillr-kit-<version>-chrome.zip`.
+
+---
 
 ## Troubleshooting
 
-- **`Manifest file is missing or unreadable`**: Select the directory that directly contains `manifest.json` (`.output/chrome-mv3/`), not the repository root or `.output/`.
-- **Extension does not trigger on a tab**: Chrome restricts extensions on internal URLs (`chrome://`, Chrome Web Store). Test on `http://` or `https://` pages and refresh the tab after reloading the extension.
-- **Customizing the keyboard shortcut**: Visit `chrome://extensions/shortcuts` to remap the **FillrKit** autofill shortcut.
-- **Debugging a stubborn field**: Enable the **Debug** switch in the popup footer, run autofill, and click **Copy logs** to inspect field resolution and adapter timings.
+- **`Manifest file is missing or unreadable`**: Select the directory containing `manifest.json` (`.output/chrome-mv3/`), not the repository root or `.output/`.
+- **Extension does not run on a page**: Chrome blocks extensions on `chrome://` and Chrome Web Store URLs. Refresh the target `http://` or `https://` tab after installing or reloading.
+- **Remapping the keyboard shortcut**: Open `chrome://extensions/shortcuts` to customize the **FillrKit** autofill shortcut.
+- **Diagnosing a tricky form field**: Toggle **Debug** in the popup footer, run autofill, and click **Copy logs** to inspect candidate scoring, adapter selection, and inquiry wait timings.
+
+---
 
 ## Author
 
