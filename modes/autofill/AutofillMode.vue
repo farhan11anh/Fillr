@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
-import { getFormScenarios, saveFormScenarios } from '@/utils/savedForm';
+import { getFormScenarios, saveFormScenarios, normalizeUrlPath, normalizeUrlHash } from '@/utils/savedForm';
 import type { SavedFormField, ScenarioStore, Scenario } from '@/utils/savedForm';
 
 const currentUrl = ref<{origin: string, pathname: string, hash: string} | null>(null);
 const store = ref<ScenarioStore | null>(null);
+
+const urlPattern = computed(() => {
+  if (!currentUrl.value) return '';
+  return normalizeUrlPath(currentUrl.value.pathname) + normalizeUrlHash(currentUrl.value.hash);
+});
 
 const editingFieldIndex = ref<number | null>(null);
 const editValue = ref<string>('');
@@ -85,13 +90,22 @@ const saveForm = async () => {
   if (!tab || !tab.id || !currentUrl.value || !activeScenario.value || !store.value) return;
 
   try {
-    const [result] = await browser.scripting.executeScript({
-      target: { tabId: tab.id },
+    const results = await browser.scripting.executeScript({
+      target: { tabId: tab.id, allFrames: true },
       files: ['/content-scripts/extractForm.js']
     });
     
-    if (result && result.result) {
-      activeScenario.value.fields = result.result;
+    const combinedFields: SavedFormField[] = [];
+    if (results && Array.isArray(results)) {
+      for (const res of results) {
+        if (res && Array.isArray(res.result)) {
+          combinedFields.push(...res.result);
+        }
+      }
+    }
+    
+    if (combinedFields.length > 0) {
+      activeScenario.value.fields = combinedFields;
       await saveStore();
       
       // Update badge
@@ -109,7 +123,7 @@ const fillSaved = async () => {
 
   try {
     await browser.scripting.executeScript({
-      target: { tabId: tab.id },
+      target: { tabId: tab.id, allFrames: true },
       files: ['/content-scripts/fillSavedForm.js'],
     });
   } catch (error) {
@@ -149,6 +163,48 @@ const clearAll = async () => {
   await saveStore();
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (tab && tab.id) browser.action.setBadgeText({ text: '', tabId: tab.id });
+};
+
+const exportAllData = async () => {
+  try {
+    const allData = await chrome.storage.local.get(null);
+    const json = JSON.stringify(allData, null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `fillrkit_backup_${new Date().toISOString().split('T')[0]}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    alert('Gagal mengekspor data.');
+  }
+};
+
+const importAllData = () => {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'application/json';
+  input.onchange = async (e) => {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text);
+      if (typeof data !== 'object' || Array.isArray(data)) {
+        throw new Error('Format JSON tidak valid.');
+      }
+      if (confirm('⚠️ Peringatan: Proses ini akan menghapus dan menimpa seluruh data skenario Autofill yang ada saat ini dengan data dari file backup.\n\nApakah Anda yakin ingin melanjutkan?')) {
+        await chrome.storage.local.clear();
+        await chrome.storage.local.set(data);
+        alert('Data berhasil di-import! Ekstensi siap digunakan dengan data baru.');
+        window.location.reload();
+      }
+    } catch (err) {
+      alert('Gagal membaca atau memproses file JSON. Pastikan file valid.');
+    }
+  };
+  input.click();
 };
 
 const toggleDebugMode = async () => {
@@ -204,7 +260,12 @@ const copyDebugLogs = async () => {
       </div>
       <template v-else>
         <div class="scenario-block" v-if="store && store.scenarios">
-          <label class="scenario-label">Skenario Aktif</label>
+          <div class="scenario-header-row">
+            <label class="scenario-label">Skenario Aktif</label>
+            <span class="pattern-badge" v-if="urlPattern" :title="'Pola pencocokan: ' + urlPattern">
+              Pola: {{ urlPattern }}
+            </span>
+          </div>
           <select 
             :value="store.activeScenarioId" 
             @change="(e) => changeScenario((e.target as HTMLSelectElement).value)"
@@ -264,6 +325,25 @@ const copyDebugLogs = async () => {
         </div>
       </template>
     </div>
+
+    <!-- Manajemen Data Global Section -->
+    <div class="global-data-panel">
+      <div class="panel-header">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        <span>Manajemen Data Global</span>
+      </div>
+      <p class="panel-desc">Export atau import seluruh data Autofill Anda (lintas skenario & URL) untuk dipindah ke browser/PC lain.</p>
+      <div class="panel-actions">
+        <button class="btn outline icon-btn" @click="exportAllData" title="Download backup JSON">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          Export
+        </button>
+        <button class="btn outline icon-btn" @click="importAllData" title="Upload backup JSON">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+          Import
+        </button>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -304,6 +384,24 @@ h3 {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
+}
+.scenario-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+.pattern-badge {
+  font-size: 0.7rem;
+  color: var(--primary, #1976d2);
+  background: rgba(25, 118, 210, 0.08);
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: monospace;
 }
 .scenario-label {
   font-size: 0.75rem;
@@ -475,5 +573,71 @@ h3 {
 @keyframes fadein {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+/* Global Data Management Panel */
+.global-data-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--text);
+}
+
+.panel-header svg {
+  width: 1.2rem;
+  height: 1.2rem;
+  color: var(--accent);
+}
+
+.panel-desc {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.panel-actions {
+  display: flex;
+  gap: 0.8rem;
+  margin-top: 0.5rem;
+}
+
+.icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  flex: 1;
+}
+
+.icon-btn svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.btn.outline {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.btn.outline:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(var(--accent-rgb, 59, 130, 246), 0.05);
 }
 </style>

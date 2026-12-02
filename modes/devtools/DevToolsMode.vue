@@ -4,14 +4,13 @@ import LocalStorageTransfer from './LocalStorageTransfer.vue';
 
 <template>
   <div class="devtools-mode">
-    <h2>Dev Tools Mode</h2>
-    
     <LocalStorageTransfer />
   </div>
 </template>
 
 <style scoped>
 .devtools-mode {
-  padding: 1rem;
+  display: flex;
+  flex-direction: column;
 }
 </style>

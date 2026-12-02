@@ -1,4 +1,4 @@
-export const callVueRpc = (action: 'GET_MODEL' | 'SET_MODEL', targetId: string, value?: any): Promise<any> => {
+export const callVueRpc = (action: 'GET_MODEL' | 'SET_MODEL' | 'SHOW_POPUP', targetId: string, value?: any): Promise<any> => {
   return new Promise((resolve, reject) => {
     const messageId = Math.random().toString(36).substring(2, 15);
     

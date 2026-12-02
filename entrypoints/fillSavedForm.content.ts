@@ -9,17 +9,10 @@ export default defineContentScript({
       const debugMode = debugData.fillkit_debug_mode || false;
       
       const url = new URL(window.location.href);
-      const key = `fillkit_saved_form_${url.origin}${url.pathname}${url.hash}`;
-      const data = await chrome.storage.local.get([key]);
-      const stored = data[key];
-      
-      let savedFields: any[] = [];
-      if (Array.isArray(stored)) {
-        savedFields = stored;
-      } else if (stored && stored.scenarios) {
-        const scenario = stored.scenarios.find((s: any) => s.id === stored.activeScenarioId) || stored.scenarios[0];
-        savedFields = scenario ? scenario.fields : [];
-      }
+      const { getFormScenarios } = require('@/utils/savedForm');
+      const store = await getFormScenarios(url.origin, url.pathname, url.hash);
+      const scenario = store.scenarios.find((s: any) => s.id === store.activeScenarioId) || store.scenarios[0];
+      const savedFields: any[] = scenario ? scenario.fields : [];
 
       if (debugMode) {
         console.groupCollapsed(`[Fillkit] Fill Form Session (${savedFields.length} fields to process)`);
@@ -32,15 +25,18 @@ export default defineContentScript({
         return;
       }
 
-      const { scoreResolver } = require('@/utils/fieldUtils');
+      const { scoreResolver, deepQuerySelectorAll } = require('@/utils/fieldUtils');
 
       const getElement = (field: any): { el: HTMLElement | null; ambiguous?: boolean, log?: string } => {
-        const rawInputsAll = Array.from(document.querySelectorAll<HTMLElement>('input:not([type="hidden"]), select, textarea, [role="combobox"], .q-select, .q-field, .q-radio, .q-checkbox, .q-btn-toggle'));
+        const rawInputsAll = deepQuerySelectorAll<HTMLElement>(
+          'input:not([type="hidden"]), select, textarea, [role="combobox"], [aria-haspopup="listbox"], .ant-select, .MuiSelect-root, .select__control, .q-select, .q-field, .q-radio, .q-checkbox, .q-btn-toggle, .q-tab'
+        );
         
         const getRoots = (inputs: HTMLElement[]) => Array.from(new Set(inputs.map(el => {
           if (el.closest('.q-radio')) return el.closest('.q-radio') as HTMLElement;
           if (el.closest('.q-checkbox')) return el.closest('.q-checkbox') as HTMLElement;
           if (el.closest('.q-btn-toggle')) return el.closest('.q-btn-toggle') as HTMLElement;
+          if (el.closest('.q-tab')) return el.closest('.q-tab') as HTMLElement;
           return el.closest('.q-field') as HTMLElement || el;
         })));
 
@@ -53,11 +49,20 @@ export default defineContentScript({
           }
         }
         
-        let res = scoreResolver(field, getRoots(rawInputsForm));
+        const resolveWithWritablePriority = (roots: HTMLElement[]) => {
+          const writableRoots = roots.filter(r => !isElementNotWritable(r));
+          if (writableRoots.length > 0) {
+            const wRes = scoreResolver(field, writableRoots);
+            if (wRes.el) return wRes;
+          }
+          return scoreResolver(field, roots);
+        };
+
+        let res = resolveWithWritablePriority(getRoots(rawInputsForm));
         
         // If not found in specific form (maybe form index changed in SPA), fallback to all
         if (!res.el && rawInputsForm.length < rawInputsAll.length) {
-          res = scoreResolver(field, getRoots(rawInputsAll));
+          res = resolveWithWritablePriority(getRoots(rawInputsAll));
         }
 
         if (res.el || res.ambiguous) return res;
@@ -168,37 +173,80 @@ export default defineContentScript({
       };
 
       const { getAdapterForElement } = require('@/utils/fieldAdapters');
+      let remainingFields = [...savedFields];
       let filledCount = 0;
       let failedFields: Array<{name: string, reason: string}> = [];
+      const MAX_PASSES = 3;
 
-      for (const field of savedFields) {
-        let el: HTMLElement | null = null;
-        try {
-          el = await waitForElement(field);
-          if (!el) {
-            throw new Error('Element not found on page');
-          }
-          if (isElementNotWritable(el)) {
-            continue;
-          }
+      for (let pass = 1; pass <= MAX_PASSES && remainingFields.length > 0; pass++) {
+        if (debugMode) dlog('fillSavedForm', 'info', `Starting fill Pass ${pass} with ${remainingFields.length} candidate fields`);
+        const nextRemaining: any[] = [];
+        let filledInThisPass = 0;
 
-          const adapter = getAdapterForElement(el);
-          if (adapter) {
-            const startFill = Date.now();
-            field.__debugMode = debugMode; // Pass debugMode to adapter
-            await adapter.write(el, field);
-            const dur = Date.now() - startFill;
-            if (debugMode) dlog('fillSavedForm', 'info', `Field filled successfully`, { name: field.name || field.label, adapter: adapter.name, durationMs: dur, value: field.value });
-            addHighlight(el);
-            filledCount++;
+        for (const field of remainingFields) {
+          let el: HTMLElement | null = null;
+          try {
+            const timeoutMs = pass === 1 ? 3000 : 6000;
+            el = await waitForElement(field, timeoutMs);
+            if (!el) {
+              if (pass < MAX_PASSES) {
+                nextRemaining.push(field);
+                continue;
+              }
+              throw new Error('Element not found on page');
+            }
+            if (isElementNotWritable(el)) {
+              if (pass < MAX_PASSES) {
+                if (debugMode) dlog('fillSavedForm', 'info', `Field currently disabled/locked, deferring to next pass: ${field.label || field.name}`);
+                nextRemaining.push(field);
+                continue;
+              }
+              continue;
+            }
+
+            const adapter = getAdapterForElement(el);
+            if (adapter) {
+              const startFill = Date.now();
+              field.__debugMode = debugMode;
+              await adapter.write(el, field);
+              const dur = Date.now() - startFill;
+              if (debugMode) dlog('fillSavedForm', 'info', `Field filled successfully (Pass ${pass})`, { name: field.name || field.label, adapter: adapter.name, durationMs: dur, value: field.value });
+              addHighlight(el);
+              filledCount++;
+              filledInThisPass++;
+            }
+          } catch (err: any) {
+            if (pass < MAX_PASSES) {
+              nextRemaining.push(field);
+            } else {
+              const cleanLabel = field.contextLabel || field.label || field.name || field.placeholder || field.id || 'Unknown field';
+              if (debugMode) dlog('fillSavedForm', 'error', `Failed to fill field ${cleanLabel}`, { error: err.message });
+              failedFields.push({
+                name: cleanLabel,
+                reason: err.message || 'Unknown error'
+              });
+            }
           }
-        } catch (err: any) {
-          const cleanLabel = field.contextLabel || field.label || field.name || field.placeholder || field.id || 'Unknown field';
-          if (debugMode) dlog('fillSavedForm', 'error', `Failed to fill field ${cleanLabel}`, { error: err.message });
-          failedFields.push({
-            name: cleanLabel,
-            reason: err.message || 'Unknown error'
-          });
+        }
+
+        remainingFields = nextRemaining;
+        if (remainingFields.length > 0 && filledInThisPass > 0 && pass < MAX_PASSES) {
+          // Pause briefly for DOM & Vue watchers to settle and activate dependent fields
+          await new Promise(r => setTimeout(r, 600));
+        } else if (filledInThisPass === 0) {
+          break;
+        }
+      }
+
+      if (remainingFields.length > 0) {
+        for (const f of remainingFields) {
+          const cleanLabel = f.contextLabel || f.label || f.name || f.placeholder || f.id || 'Unknown field';
+          if (!failedFields.some(x => x.name === cleanLabel)) {
+            failedFields.push({
+              name: cleanLabel,
+              reason: 'Field remained disabled, locked, or unresponsive'
+            });
+          }
         }
       }
 
@@ -254,7 +302,10 @@ export default defineContentScript({
         console.groupEnd();
       }
       
-      showToast(msg, failedFields.length > 0);
+      const isTopWindow = window.self === window.top;
+      if (filledCount > 0 || failedFields.length > 0 || isTopWindow) {
+        showToast(msg, failedFields.length > 0);
+      }
 
     } catch (e) {
       console.error('Fill saved form failed:', e);

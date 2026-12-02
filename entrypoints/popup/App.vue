@@ -61,7 +61,7 @@ onMounted(async () => {
           :class="{ active: activeMode === 'devtools' }" 
           @click="activeMode = 'devtools'"
         >
-          Dev Tools
+          Transfer Local Storage
         </button>
         </div>
       </div>
@@ -77,25 +77,24 @@ onMounted(async () => {
 
 <style scoped>
 .popup-container {
-  width: 400px;
-  min-height: 400px;
-  max-height: 550px;
+  width: 100%;
+  height: 100vh;
   display: flex;
   flex-direction: column;
-  font-family: sans-serif;
+  font-family: 'Inter', system-ui, sans-serif;
   overflow: hidden;
+  background-color: var(--bg);
 }
 
 .header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 1rem;
+  padding: 0.8rem 1.25rem;
   border-bottom: 1px solid var(--border);
-  position: sticky;
-  top: 0;
-  background: var(--bg);
+  background: var(--surface);
   z-index: 10;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.03);
 }
 
 .header-right {
@@ -169,7 +168,7 @@ onMounted(async () => {
 }
 
 .content {
-  padding: 1rem;
+  padding: 1.25rem;
   flex: 1;
   overflow-y: auto;
 }

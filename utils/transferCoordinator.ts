@@ -155,3 +155,84 @@ function reloadTabAndWait(tabId: number, expectedOrigin: string): Promise<void> 
     }, 15000);
   });
 }
+
+export async function exportLocalStorage(sourceTab: TabInfo): Promise<Record<string, string>> {
+  const granted = await browser.permissions.request({
+    origins: [`${sourceTab.origin}/*`]
+  });
+  if (!granted) {
+    throw new Error('Permission ditolak oleh user.');
+  }
+
+  const results = await browser.scripting.executeScript({
+    target: { tabId: sourceTab.id },
+    func: getLocalStorageSnapshot,
+  });
+  
+  return results[0]?.result || {};
+}
+
+export async function importLocalStorage(
+  destTab: TabInfo,
+  snapshot: Record<string, string>,
+  onProgress: ProgressCallback
+): Promise<void> {
+  const granted = await browser.permissions.request({
+    origins: [`${destTab.origin}/*`]
+  });
+  if (!granted) {
+    onProgress(1, 'failed', 'Permission ditolak oleh user.');
+    return;
+  }
+
+  // Step 1: Clear
+  onProgress(1, 'running');
+  try {
+    await browser.scripting.executeScript({
+      target: { tabId: destTab.id },
+      func: clearLocalStorageAndLog,
+      args: [destTab.origin]
+    });
+    onProgress(1, 'success');
+  } catch (e: any) {
+    onProgress(1, 'failed', 'Gagal clear localStorage: ' + e.message);
+    return;
+  }
+
+  // Step 2: Reload
+  onProgress(2, 'running');
+  try {
+    await reloadTabAndWait(destTab.id, destTab.origin);
+    onProgress(2, 'success');
+  } catch (e: any) {
+    onProgress(2, 'failed', 'Gagal reload tab tujuan: ' + e.message);
+    return;
+  }
+
+  // Step 3: Write
+  onProgress(3, 'running');
+  try {
+    await browser.scripting.executeScript({
+      target: { tabId: destTab.id },
+      func: setLocalStorageAndLog,
+      args: [snapshot, 'JSON File', destTab.origin]
+    });
+    onProgress(3, 'success');
+  } catch (e: any) {
+    onProgress(3, 'failed', 'Gagal menulis ke localStorage: ' + e.message);
+    return;
+  }
+
+  // Step 4: Final Reload
+  onProgress(4, 'running');
+  try {
+    await reloadTabAndWait(destTab.id, destTab.origin);
+    await browser.scripting.executeScript({
+      target: { tabId: destTab.id },
+      func: logFinalReload,
+    });
+    onProgress(4, 'success');
+  } catch (e: any) {
+    onProgress(4, 'failed', 'Gagal reload akhir tab tujuan: ' + e.message);
+  }
+}

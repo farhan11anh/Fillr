@@ -52,49 +52,29 @@ export default defineContentScript({
           window.postMessage({ type: 'FILLR_VUE_RPC_RES', messageId, success: true, data: safeVal }, '*');
         } else if (action === 'SET_MODEL') {
           if (typeof instance.props?.['onUpdate:modelValue'] === 'function') {
-             const doSet = () => {
-                instance.props['onUpdate:modelValue'](value);
-                window.postMessage({ type: 'FILLR_VUE_RPC_RES', messageId, success: true }, '*');
-             };
-
-             if (instance.type?.name === 'QSelect') {
-                let elapsed = 0;
-                const checkInterval = 100;
-                
-                const isValueInOptions = (opts: any[], val: any, optValProp: any) => {
-                  if (!opts || !Array.isArray(opts)) return false;
-                  if (typeof optValProp === 'string') {
-                    return opts.some(opt => opt && typeof opt === 'object' ? opt[optValProp] === val : opt === val);
-                  }
-                  if (typeof optValProp === 'function') {
-                    return opts.some(opt => optValProp(opt) === val);
-                  }
-                  return opts.some(opt => opt && typeof opt === 'object' ? opt.value === val : opt === val);
-                };
-
-                const checkOptions = () => {
-                  const options = instance.props.options;
-                  const optionValue = instance.props['option-value'] || instance.props.optionValue;
-                  
-                  if (options && options.length > 0 && isValueInOptions(options, value, optionValue)) {
-                     doSet();
-                     return;
-                  }
-                  
-                  elapsed += checkInterval;
-                  if (elapsed >= 10000) {
-                     window.postMessage({ type: 'FILLR_VUE_RPC_RES', messageId, success: false, error: 'Timeout waiting for options' }, '*');
-                     return;
-                  }
-                  setTimeout(checkOptions, checkInterval);
-                };
-                checkOptions();
-             } else {
-                doSet();
+             try {
+               instance.props['onUpdate:modelValue'](value);
+             } catch (e) {}
+             if (typeof instance.emit === 'function') {
+               try { instance.emit('update:modelValue', value); } catch (e) {}
+               try { instance.emit('change', value); } catch (e) {}
              }
+             window.postMessage({ type: 'FILLR_VUE_RPC_RES', messageId, success: true }, '*');
+          } else if (typeof instance.emit === 'function') {
+             try { instance.emit('update:modelValue', value); } catch (e) {}
+             window.postMessage({ type: 'FILLR_VUE_RPC_RES', messageId, success: true }, '*');
           } else {
              throw new Error('Setter onUpdate:modelValue not found');
           }
+        } else if (action === 'SHOW_POPUP') {
+          const comp = instance.proxy || instance.exposed || instance;
+          if (typeof comp?.showPopup === 'function') {
+            try { comp.showPopup(); } catch (e) {}
+          }
+          if (typeof comp?.focus === 'function') {
+            try { comp.focus(); } catch (e) {}
+          }
+          window.postMessage({ type: 'FILLR_VUE_RPC_RES', messageId, success: true }, '*');
         }
       } catch (err: any) {
         window.postMessage({ type: 'FILLR_VUE_RPC_RES', messageId, success: false, error: err.message }, '*');

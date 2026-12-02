@@ -7,7 +7,7 @@ export default defineBackground(() => {
       if (tab && tab.id) {
         try {
           await browser.scripting.executeScript({
-            target: { tabId: tab.id },
+            target: { tabId: tab.id, allFrames: true },
             files: ['/content-scripts/fillSavedForm.js'],
           });
         } catch (error) {
