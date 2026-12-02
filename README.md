@@ -1,95 +1,130 @@
-# FillrKit
+<p align="center">
+  <img src="./public/icon/128.png" alt="FillrKit" width="72" height="72" />
+</p>
 
-FillrKit is a cutting-edge Google Chrome extension designed specifically to streamline the development and testing process of web applications (especially SPAs and Quasar Framework-based apps). This extension provides two main features: a smart **Multi-Scenario Autofill** and **Dev Tools** integration.
+<h1 align="center">FillrKit</h1>
 
-Built with a focus on speed and compatibility, FillrKit can record form states in real-time and refill them with just a single click—even for complex UI components such as Cascading Dropdowns, Custom Selects, and Toggle Buttons.
+<p align="center">
+  Chrome extension (Manifest V3) for recording, managing, and replaying complex web forms and transferring Local Storage across browser tabs.
+</p>
 
 ---
 
-## 👨‍💻 Author
+## Overview
+
+FillrKit is built for developers and QA engineers who repeatedly test multi-step, dynamic, and framework-heavy web forms (including SPAs, Quasar Framework, Ant Design, Material UI, React Select, and native HTML). Instead of relying on simple value injection, FillrKit replays real user interactions, waits for asynchronous API inquiries to finish, and handles confirmation dialogs without manual intervention.
+
+## Key Capabilities
+
+- **Universal Form Recording & Autofill**: Supports native HTML inputs, Shadow DOM, iframes, ARIA comboboxes, and framework-specific widgets (`q-select`, `q-input`, `q-radio`, `q-checkbox`, `q-btn-toggle`, `q-tab`, Ant Design, MUI, React Select).
+- **Smart URL & Cross-Environment Matching**: Normalizes dynamic path segments (e.g., `/customer/101/edit` matches `/customer/102/edit`) and recognizes saved scenarios across different hosts sharing the same route and hash (e.g., dev vs. staging).
+- **Async Inquiry & Cascading Field Support**:
+  - Automatically pauses while page loading overlays (`.q-loading`, `.q-spinner`, `[aria-busy="true"]`) are active.
+  - Queries searchable autocomplete dropdowns using the leading code token (e.g., typing `10210` for `10210 - BENDUNGAN HILIR`), then selects the exact full-value match from the returned options.
+  - Uses multi-pass retries (up to 3 passes) to populate dependent fields that unlock after earlier selections.
+- **Page Modal Memory**: Detects confirmation modals on the page, pauses with a warning toast on the first run to learn which action button you click, and automatically clicks that action on subsequent autofill runs.
+- **In-Page Feedback & Error Recovery**: Displays a non-blocking progress toast while running and a persistent actionable popup with a one-click **Retry Failed** action if an inquiry fails after 3 retries.
+- **Multi-Scenario Management & Backup**: Save multiple test datasets per route (e.g., standard flow, proxy flow, edge cases) and export or import all scenarios as JSON.
+- **Local Storage Transfer**: Copy tokens, session keys, and configuration directly between open browser tabs, or export/import a single tab's `localStorage` as JSON.
+- **Light & Dark Theme**: Full support for Light, Dark, and System Auto themes across both the extension popup and in-page overlays.
+
+## Tech Stack
+
+| Layer | Technology |
+| --- | --- |
+| Extension Framework | [WXT](https://wxt.dev/) (Manifest V3) |
+| Popup UI | Vue 3 + TypeScript |
+| Bundler | Vite |
+| Testing | Vitest + jsdom |
+| Storage | Chrome Storage Local API |
+
+## Installation
+
+### Option 1: From GitHub Releases (Recommended)
+
+No Node.js installation is required.
+
+1. Download the latest `fillr-kit-<version>-chrome.zip` asset from the [Releases](../../releases) page.
+   *(Do not download "Source code (zip)", as it does not contain the compiled extension.)*
+2. Extract the archive to a permanent folder on your machine. Do not delete this folder after loading, as Chrome reads the extension directly from it.
+3. Confirm the extracted folder contains `manifest.json`.
+4. Follow [Load into Google Chrome](#load-into-google-chrome) below.
+
+### Option 2: Build from Source
+
+Requires **Node.js 20.19+, 22.12+, or 24+**.
+
+```bash
+git clone https://github.com/farhan11anh/Fillr.git
+cd Fillr
+npm install
+npm run build
+```
+
+The production bundle will be generated at `.output/chrome-mv3/`.
+
+### Load into Google Chrome
+
+1. Open Chrome and navigate to `chrome://extensions/`.
+2. Enable **Developer mode** in the top-right corner.
+3. Click **Load unpacked** in the top-left corner.
+4. Select your extracted release folder (Option 1) or `.output/chrome-mv3/` (Option 2).
+5. *(Optional)* Click the Chrome **Extensions** toolbar button and pin **FillrKit** for quick access.
+
+### Updating the Extension
+
+1. Run `npm run build` (or overwrite your existing folder with the newly extracted release ZIP).
+2. Open `chrome://extensions/` and click the **Reload** icon on the **FillrKit** card.
+3. Refresh any open target tabs.
+
+## Usage Guide
+
+### Autofill Mode
+
+1. Open your target web application (`http://` or `https://`).
+2. Fill out the form manually once.
+3. Open **FillrKit** and click **Record Current Form** to capture the current field values and selectors.
+4. Use **Active Scenario** (`New`, `Rename`, `Delete`) to organize multiple datasets for the same route.
+5. On a fresh form, click **Apply Autofill** or press the keyboard shortcut (`Ctrl+Shift+F` on Windows/Linux, `Cmd+Shift+F` on macOS).
+6. Use **Export JSON** / **Import JSON** in the footer to back up or migrate all scenarios across machines.
+
+### Local Storage Transfer Mode
+
+1. Switch to the **Local Storage** tab in the FillrKit header.
+2. Select a **Source Tab** and a **Target Tab**.
+3. Click **Start Transfer** to clear target storage, reload the target tab, inject the copied keys, and finalize synchronization.
+4. Alternatively, use **Export JSON** or **Import JSON** beside each tab selector to save or load `localStorage` via files.
+
+## Development & Release Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start WXT in development mode with live reload |
+| `npm run build` | Build production Chrome MV3 bundle into `.output/chrome-mv3/` |
+| `npm run zip` | Build and package `.output/fillr-kit-<version>-chrome.zip` |
+| `npm test` | Run the Vitest unit test suite |
+
+### Automated Releases
+
+Version metadata is managed in a single place: `package.json` (`wxt.config.ts` reads `version` directly from it).
+
+To publish a new release:
+
+1. Update `"version"` in `package.json` and commit your changes.
+2. Push a version tag starting with `v`:
+   ```bash
+   git tag v1.0.8
+   git push origin v1.0.8
+   ```
+3. The GitHub Actions workflow (`.github/workflows/release.yml`) automatically runs tests, builds the ZIP with `npm run zip`, creates the GitHub Release, and attaches `fillr-kit-<version>-chrome.zip`.
+
+## Troubleshooting
+
+- **`Manifest file is missing or unreadable`**: Select the directory that directly contains `manifest.json` (`.output/chrome-mv3/`), not the repository root or `.output/`.
+- **Extension does not trigger on a tab**: Chrome restricts extensions on internal URLs (`chrome://`, Chrome Web Store). Test on `http://` or `https://` pages and refresh the tab after reloading the extension.
+- **Customizing the keyboard shortcut**: Visit `chrome://extensions/shortcuts` to remap the **FillrKit** autofill shortcut.
+- **Debugging a stubborn field**: Enable the **Debug** switch in the popup footer, run autofill, and click **Copy logs** to inspect field resolution and adapter timings.
+
+## Author
 
 **Farhan** ([@farhan11anh](https://github.com/farhan11anh))
-- GitHub: [https://github.com/farhan11anh](https://github.com/farhan11anh)
-
----
-
-## 🚀 Key Features
-
-- **Smart Record & Autofill**: Instantly record form states (values) and execute autofill in your subsequent testing sessions.
-- **Multi-Scenario**: Save multiple different autofill datasets (e.g., Success Scenario, Reject Scenario, etc.) for the same web page.
-- **Complex UI Support**: Equipped with smart adapters capable of penetrating and handling complex inputs native to UI frameworks like Quasar (cascading `q-select`, `q-radio`, `q-btn-toggle`). Includes a "patient" system (Race Condition handler) that waits for additional or cascading forms to appear before filling them.
-- **Storage Management**: Direct manipulation and copying of Local Storage data within the Dev Tools tab.
-- **Dynamic Theme**: Full support for both Dark Mode and Light Mode.
-
----
-
-## 🛠 Tech Stack
-
-This extension is built on a modern web stack that guarantees high performance:
-
-- **[WXT](https://wxt.dev/)**: A Next-Gen framework for Browser Extension development with full Manifest V3 support.
-- **[Vue 3](https://vuejs.org/)**: A reactive UI framework powering the Popup interface.
-- **[Vite](https://vitejs.dev/)**: A lightning-fast build tool that handles ecosystem bundling.
-- **TypeScript**: Ensures the codebase is type-safe and free from hidden bugs.
-- **Chrome Storage API**: Persistent scenario storage safely kept in the browser's local memory.
-
----
-
-## 📖 Usage Guide
-
-### 1. Installation in Google Chrome (Developer Mode)
-
-There are two ways to prepare the extension folder before loading it into Chrome: **from a release ZIP (no build required)** or **building from source**.
-
-#### Option A: From a Release ZIP (Recommended)
-1. Download the extension ZIP file from the **Releases** page (e.g., `fillr-kit-<version>-chrome.zip`).
-2. Extract the ZIP file into a permanent folder on your computer (do not delete this folder after installation, as Chrome loads the extension directly from it).
-3. Verify that the extracted folder contains a `manifest.json` file.
-
-#### Option B: Build from Source Code
-1. Make sure **Node.js** (v20.19+ / v22+ / v24+) is installed on your machine.
-2. Clone this repository and navigate into the project directory.
-3. Install dependencies:
-   ```bash
-   npm install
-   ```
-4. Build the extension for Chrome (Manifest V3):
-   ```bash
-   npm run build
-   ```
-5. The built extension will be generated in the `.output/chrome-mv3/` directory.
-
-> **Note (Development Mode):** To run the extension with hot-reload during development, run `npm run dev` — WXT will automatically launch a Chrome window with the extension loaded.
-
-#### Loading the Extension into Chrome
-1. Open **Google Chrome**, type the following address into the address bar, and press **Enter**:
-   ```
-   chrome://extensions/
-   ```
-2. Enable the **Developer mode** toggle in the top-right corner of the page.
-3. Click the **Load unpacked** button in the top-left corner.
-4. Select the extension folder:
-   - If using **Option A**: select the extracted folder containing `manifest.json`.
-   - If using **Option B**: select the `.output/chrome-mv3/` folder.
-5. Click **Select Folder** / **Open**. **FillrKit** will now appear in your extensions list.
-6. *(Optional)* For quick access, click the **Extensions** (puzzle piece) icon in the top-right Chrome toolbar and click the **Pin** icon next to **FillrKit**.
-
-#### Updating / Reloading the Extension
-Whenever there is a new code update or release:
-1. Run `npm run build` again (or replace the contents of your existing folder with the newly extracted ZIP).
-2. Open `chrome://extensions/`.
-3. Locate the **FillrKit** card and click the **Reload** (circular arrow) icon at the bottom-right of the card.
-4. Refresh the web page tab you are testing.
-
-#### Quick Troubleshooting
-- **`Manifest file is missing or unreadable` error**: Make sure you select the folder that directly contains `manifest.json` (e.g., `.output/chrome-mv3/`, not the repository root or `.output/`).
-- **Extension does not run on a tab**: Ensure the page uses the `http://` or `https://` protocol (extensions cannot run on internal pages like `chrome://` or the Chrome Web Store), then refresh the page after installing.
-- **Keyboard shortcut**: You can trigger quick autofill with `Ctrl+Shift+F` (Windows/Linux) or `Command+Shift+F` (macOS), and customize it at `chrome://extensions/shortcuts`.
-
-### 2. Autofill Feature Guide
-1. Open your target web application/page (must use the `http://` or `https://` protocol).
-2. Manually fill out the web form as you normally would (including selecting dropdowns, checkboxes, or radio buttons).
-3. Click the **FillrKit** extension icon to open the popup interface.
-4. On the **Autofill** tab, click the **Record Current Fields & Values** button. The extension will automatically detect and save the inputs and values on the page.
-5. Use the **Active Scenario** selector to manage multiple datasets for the same page (e.g., click **Create New** to add _Scenario 2_).
-6. When you refresh the page or reopen an empty form, click **Apply Autofill** (or press the keyboard shortcut) to automatically populate all recorded fields—including complex dropdowns, cascading inputs, and toggles.
