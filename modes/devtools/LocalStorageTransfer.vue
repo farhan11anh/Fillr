@@ -2,8 +2,9 @@
 import { ref, onMounted, computed } from 'vue';
 import { getScriptableTabs } from '@/utils/tabHelpers';
 import type { TabInfo } from '@/utils/tabHelpers';
-import { transferLocalStorage } from '@/utils/transferCoordinator';
+import { transferLocalStorage, exportLocalStorage, importLocalStorage } from '@/utils/transferCoordinator';
 import type { StepStatus } from '@/utils/transferCoordinator';
+import storageBridgeUrl from '@/assets/storage-bridge.svg';
 
 const tabs = ref<TabInfo[]>([]);
 const sourceTabId = ref<number | null>(null);
@@ -26,11 +27,7 @@ onMounted(async () => {
   tabs.value = await getScriptableTabs();
   if (tabs.value.length > 0) {
     sourceTabId.value = tabs.value[0].id;
-    if (tabs.value.length > 1) {
-      destTabId.value = tabs.value[1].id;
-    } else {
-      destTabId.value = tabs.value[0].id; // Let it be same for now, but disable button
-    }
+    destTabId.value = tabs.value.length > 1 ? tabs.value[1].id : tabs.value[0].id;
   }
 });
 
@@ -57,7 +54,7 @@ const handleExport = async () => {
   if (sourceTabId.value === null) return;
   const sourceTab = tabs.value.find(t => t.id === sourceTabId.value)!;
   try {
-    const data = await import('@/utils/transferCoordinator').then(m => m.exportLocalStorage(sourceTab));
+    const data = await exportLocalStorage(sourceTab);
     const json = JSON.stringify(data, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -67,14 +64,14 @@ const handleExport = async () => {
     a.click();
     URL.revokeObjectURL(url);
   } catch (err: any) {
-    alert('Gagal mengekspor: ' + err.message);
+    alert('Export failed: ' + err.message);
   }
 };
 
 const handleImport = () => {
   if (destTabId.value === null) return;
   const destTab = tabs.value.find(t => t.id === destTabId.value)!;
-  
+
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = 'application/json';
@@ -85,131 +82,155 @@ const handleImport = () => {
       const text = await file.text();
       const data = JSON.parse(text);
       if (typeof data !== 'object' || Array.isArray(data)) {
-        throw new Error('Format tidak valid');
+        throw new Error('Invalid JSON format');
       }
-      
-      if (confirm(`Peringatan: Local Storage di tab tujuan (${destTab.origin}) akan DITIMPA dengan data dari file ini.\n\nLanjutkan?`)) {
+
+      if (confirm(`Warning: Local Storage on target tab (${destTab.origin}) will be replaced with this file.\n\nContinue?`)) {
         currentStep.value = 1;
         stepStatus.value = 'running';
         errorMessage.value = '';
-        
-        await import('@/utils/transferCoordinator').then(m => m.importLocalStorage(destTab, data, (step, status, message) => {
+
+        await importLocalStorage(destTab, data, (step, status, message) => {
           currentStep.value = step;
           stepStatus.value = status;
           if (message && status === 'failed') {
             errorMessage.value = message;
           }
-        }));
+        });
       }
     } catch (err: any) {
-      alert('Gagal membaca file JSON: ' + err.message);
+      alert('Failed to read JSON file: ' + err.message);
     }
   };
   input.click();
 };
 
-const getStepClass = (stepNumber: number) => {
+const getStepClass = (stepNumber: number): 'waiting' | 'running' | 'success' | 'failed' => {
   if (currentStep.value < stepNumber) return 'waiting';
   if (currentStep.value === stepNumber) {
     return stepStatus.value;
   }
   return currentStep.value > stepNumber ? 'success' : 'waiting';
 };
+
+const getStepStatusLabel = (stepNumber: number): string => {
+  const st = getStepClass(stepNumber);
+  if (st === 'success') return 'Done';
+  if (st === 'running') return 'Running';
+  if (st === 'failed') return 'Failed';
+  return 'Queued';
+};
+
+const transferSteps = [
+  { num: 1, code: '01', label: 'Clear target storage' },
+  { num: 2, code: '02', label: 'Reload target tab' },
+  { num: 3, code: '03', label: 'Inject Local Storage' },
+  { num: 4, code: '04', label: 'Finalize & sync' }
+];
 </script>
 
 <template>
   <div class="transfer-mode">
-    <div class="info-banner">
-      <svg class="info-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-      <div class="info-text">
-        <p>Salin seluruh data kredensial, token, dan konfigurasi Local Storage antar tab.</p>
-      </div>
-    </div>
+    <!-- Custom Vector Asset Banner (No Generic Icons) -->
+    <section class="visual-banner">
+      <img :src="storageBridgeUrl" alt="Storage transfer between tabs" class="bridge-asset" />
+      <p class="banner-copy">
+        Copy tokens, session keys, and config across open browser tabs.
+      </p>
+    </section>
 
-    <div class="card-panel">
-      <div class="form-group">
-        <label>Tab Sumber (Copy dari)</label>
-        <div class="select-wrapper">
-          <select v-model="sourceTabId" :disabled="isTransferring" class="modern-select">
+    <!-- Source & Target Selector Card -->
+    <section class="control-card">
+      <div class="tab-field">
+        <div class="field-top">
+          <label class="field-label" for="source-tab-select">Source Tab</label>
+          <button
+            type="button"
+            class="inline-action accent"
+            :disabled="isTransferring || !sourceTabId"
+            @click="handleExport"
+          >
+            Export JSON
+          </button>
+        </div>
+        <div class="select-wrap">
+          <select
+            id="source-tab-select"
+            v-model="sourceTabId"
+            :disabled="isTransferring"
+            class="tab-select"
+          >
             <option v-for="tab in tabs" :key="tab.id" :value="tab.id">
               {{ tab.title }} ({{ tab.origin }})
             </option>
           </select>
-          <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          <span class="select-caret" aria-hidden="true">v</span>
         </div>
-        <button class="btn text-btn btn-sm mt-1 align-self-start" style="padding-left: 0; display: inline-flex; align-items: center; gap: 4px;" @click="handleExport" :disabled="isTransferring || !sourceTabId">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-          Export localStorage ke File JSON
-        </button>
       </div>
 
-      <div class="transfer-divider">
-        <div class="line"></div>
-        <div class="icon-circle">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><polyline points="19 12 12 19 5 12"></polyline></svg>
+      <div class="tab-field">
+        <div class="field-top">
+          <label class="field-label" for="dest-tab-select">Target Tab</label>
+          <button
+            type="button"
+            class="inline-action accent"
+            :disabled="isTransferring || !destTabId"
+            @click="handleImport"
+          >
+            Import JSON
+          </button>
         </div>
-        <div class="line"></div>
-      </div>
-
-      <div class="form-group">
-        <label>Tab Tujuan (Paste ke)</label>
-        <div class="select-wrapper">
-          <select v-model="destTabId" :disabled="isTransferring" class="modern-select dest">
+        <div class="select-wrap">
+          <select
+            id="dest-tab-select"
+            v-model="destTabId"
+            :disabled="isTransferring"
+            class="tab-select"
+          >
             <option v-for="tab in tabs" :key="tab.id" :value="tab.id">
               {{ tab.title }} ({{ tab.origin }})
             </option>
           </select>
-          <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          <span class="select-caret" aria-hidden="true">v</span>
         </div>
-        <button class="btn text-btn btn-sm mt-1 align-self-start" style="padding-left: 0; display: inline-flex; align-items: center; gap: 4px;" @click="handleImport" :disabled="isTransferring || !destTabId">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-          Import JSON ke tab tujuan ini
-        </button>
       </div>
-      
-      <p class="error-text" v-if="isSameTab">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>
-        Tab sumber dan tujuan tidak boleh sama.
+
+      <p v-if="isSameTab" class="validation-note" role="alert">
+        Source and target tabs must be different.
       </p>
 
-      <button 
-        class="btn primary transfer-btn" 
-        :class="{ loading: isTransferring }"
-        :disabled="!canTransfer" 
+      <button
+        type="button"
+        class="btn primary transfer-cta"
+        :disabled="!canTransfer"
         @click="handleTransfer"
       >
-        <svg v-if="!isTransferring" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>
-        <svg v-else class="spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="32"></circle></svg>
-        <span>{{ isTransferring ? 'Memproses Transfer...' : 'Mulai Transfer' }}</span>
+        {{ isTransferring ? 'Transferring...' : 'Start Transfer' }}
       </button>
-    </div>
+    </section>
 
-    <div class="stepper-box" v-if="currentStep > 0">
-      <h4 class="stepper-title">Status Proses</h4>
+    <!-- 4-Step Typographic Progress Tracker -->
+    <section v-if="currentStep > 0" class="stepper-card">
+      <div class="stepper-heading">Transfer Progress</div>
       <div class="steps-list">
-        <div class="step-item" :class="getStepClass(1)">
-          <div class="step-indicator"></div>
-          <span class="step-label">Clear data tujuan</span>
-        </div>
-        <div class="step-item" :class="getStepClass(2)">
-          <div class="step-indicator"></div>
-          <span class="step-label">Reload tab tujuan</span>
-        </div>
-        <div class="step-item" :class="getStepClass(3)">
-          <div class="step-indicator"></div>
-          <span class="step-label">Injeksi data Local Storage</span>
-        </div>
-        <div class="step-item" :class="getStepClass(4)">
-          <div class="step-indicator"></div>
-          <span class="step-label">Finalisasi & Sinkronisasi</span>
+        <div
+          v-for="step in transferSteps"
+          :key="step.num"
+          class="step-row"
+          :class="getStepClass(step.num)"
+        >
+          <div class="step-left">
+            <span class="step-code">{{ step.code }}</span>
+            <span class="step-label">{{ step.label }}</span>
+          </div>
+          <span class="step-status">{{ getStepStatusLabel(step.num) }}</span>
         </div>
       </div>
-      
-      <div class="alert-box error" v-if="errorMessage">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-        <span>{{ errorMessage }}</span>
+
+      <div v-if="errorMessage" class="error-banner" role="alert">
+        {{ errorMessage }}
       </div>
-    </div>
+    </section>
   </div>
 </template>
 
@@ -217,313 +238,217 @@ const getStepClass = (stepNumber: number) => {
 .transfer-mode {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 12px;
 }
 
-.info-banner {
+.visual-banner {
   display: flex;
-  gap: 0.75rem;
-  padding: 0.8rem;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  color: var(--text-muted);
-  align-items: flex-start;
+  border-radius: var(--radius-md);
 }
 
-.info-icon {
-  width: 1.25rem;
-  height: 1.25rem;
+.bridge-asset {
+  width: 110px;
+  height: auto;
   flex-shrink: 0;
-  margin-top: 0.1rem;
+  display: block;
+}
+
+.banner-copy {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.control-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.tab-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.field-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.field-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.inline-action {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 600;
   color: var(--accent);
 }
 
-.info-text p {
-  margin: 0;
-  font-size: 0.85rem;
-  line-height: 1.4;
+.inline-action:hover:not(:disabled) {
+  text-decoration: underline;
 }
 
-.card-panel {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 1.25rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.02);
+.inline-action:disabled {
+  color: var(--text-muted);
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-}
-
-.form-group label {
-  font-weight: 500;
-  font-size: 0.85rem;
-  color: var(--text);
-}
-
-.select-wrapper {
+.select-wrap {
   position: relative;
   display: flex;
   align-items: center;
 }
 
-.modern-select {
+.tab-select {
   appearance: none;
   -webkit-appearance: none;
   width: 100%;
-  padding: 0.7rem 2.5rem 0.7rem 0.8rem;
+  padding: 9px 28px 9px 10px;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
   color: var(--text);
-  font-size: 0.9rem;
-  font-family: inherit;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
   cursor: pointer;
-  transition: border-color 0.2s, box-shadow 0.2s;
   text-overflow: ellipsis;
   white-space: nowrap;
   overflow: hidden;
 }
 
-.modern-select:hover:not(:disabled) {
+.tab-select:hover:not(:disabled) {
   border-color: var(--accent);
 }
 
-.modern-select:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(var(--accent-rgb, 59, 130, 246), 0.15);
-}
-
-.modern-select:disabled {
+.tab-select:disabled {
   opacity: 0.6;
   cursor: not-allowed;
-  background: var(--surface);
 }
 
-.select-wrapper .chevron {
+.select-caret {
   position: absolute;
-  right: 0.8rem;
-  width: 1.2rem;
-  height: 1.2rem;
+  right: 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
   color: var(--text-muted);
   pointer-events: none;
 }
 
-.transfer-divider {
-  display: flex;
-  align-items: center;
-  margin: 0.5rem 0;
-  gap: 1rem;
-}
-
-.transfer-divider .line {
-  flex: 1;
-  height: 1px;
-  background: var(--border);
-}
-
-.transfer-divider .icon-circle {
-  width: 2rem;
-  height: 2rem;
-  border-radius: 50%;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-muted);
-}
-
-.transfer-divider .icon-circle svg {
-  width: 1rem;
-  height: 1rem;
-}
-
-.modern-select.dest {
-  border-color: rgba(var(--accent-rgb, 59, 130, 246), 0.3);
-}
-
-.error-text {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
+.validation-note {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 500;
   color: var(--danger);
-  font-size: 0.85rem;
-  margin: 0.5rem 0 0 0;
 }
 
-.error-text svg {
-  width: 1rem;
-  height: 1rem;
+.transfer-cta {
+  width: 100%;
+  margin-top: 2px;
+  padding: 11px 14px;
+  font-size: 13px;
 }
 
-.transfer-btn {
-  margin-top: 1rem;
+.stepper-card {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0.8rem;
-  font-size: 0.95rem;
-}
-
-.transfer-btn svg {
-  width: 1.1rem;
-  height: 1.1rem;
-}
-
-.spinner {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-/* Stepper */
-.stepper-box {
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 1rem 1.25rem;
+  border-radius: var(--radius-md);
 }
 
-.stepper-title {
-  margin: 0 0 1rem 0;
-  font-size: 0.9rem;
+.stepper-heading {
+  font-size: 11px;
   font-weight: 600;
-  color: var(--text);
+  color: var(--text-muted);
 }
 
 .steps-list {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 7px;
 }
 
-.step-item {
+.step-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+}
+
+.step-left {
   display: flex;
   align-items: center;
-  gap: 0.8rem;
-  position: relative;
-  padding-bottom: 1.2rem;
+  gap: 8px;
 }
 
-.step-item:last-child {
-  padding-bottom: 0;
-}
-
-/* Line connecting steps */
-.step-item:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  left: 5px;
-  top: 18px;
-  bottom: 0;
-  width: 2px;
-  background: var(--border);
-}
-
-.step-indicator {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--bg);
-  border: 2px solid var(--border);
-  z-index: 1;
+.step-code,
+.step-status {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
 }
 
 .step-label {
-  font-size: 0.85rem;
   color: var(--text-muted);
 }
 
-/* Step Status Modifiers */
-.step-item.success .step-indicator {
-  background: var(--success);
-  border-color: var(--success);
+.step-row.success .step-code,
+.step-row.success .step-status {
+  color: var(--success);
 }
-.step-item.success .step-label {
+
+.step-row.success .step-label {
   color: var(--text);
 }
-.step-item.success:not(:last-child)::after {
-  background: var(--success);
+
+.step-row.running .step-code,
+.step-row.running .step-status {
+  color: var(--accent);
 }
 
-.step-item.running .step-indicator {
-  background: var(--surface);
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(var(--accent-rgb, 59, 130, 246), 0.2);
-}
-.step-item.running .step-label {
-  color: var(--accent);
+.step-row.running .step-label {
+  color: var(--text);
   font-weight: 600;
 }
 
-.step-item.failed .step-indicator {
-  background: var(--danger);
-  border-color: var(--danger);
-}
-.step-item.failed .step-label {
+.step-row.failed .step-code,
+.step-row.failed .step-status,
+.step-row.failed .step-label {
   color: var(--danger);
   font-weight: 600;
 }
 
-.alert-box {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
-  margin-top: 1.2rem;
-  padding: 0.75rem;
+.error-banner {
+  margin-top: 4px;
+  padding: 8px 10px;
   border-radius: 6px;
-  font-size: 0.85rem;
-  line-height: 1.4;
-}
-
-.alert-box.error {
-  background: rgba(var(--danger-rgb, 239, 68, 68), 0.1);
+  background: var(--danger-tint);
+  border: 1px solid var(--danger);
   color: var(--danger);
-  border: 1px solid rgba(var(--danger-rgb, 239, 68, 68), 0.2);
-}
-
-.alert-box svg {
-  width: 1.1rem;
-  height: 1.1rem;
-  flex-shrink: 0;
-  margin-top: 0.1rem;
-}
-
-.text-btn {
-  background: transparent;
-  border: none;
-  color: var(--accent);
-  cursor: pointer;
-  font-size: 0.85rem;
-  font-weight: 500;
-  padding: 0.2rem 0.4rem;
-  transition: color 0.2s;
-}
-
-.text-btn:hover:not(:disabled) {
-  color: var(--accent-hover);
-  text-decoration: underline;
-}
-
-.text-btn:disabled {
-  color: var(--text-muted);
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.mt-1 {
-  margin-top: 0.5rem;
+  font-size: 11px;
+  line-height: 1.4;
 }
 </style>
