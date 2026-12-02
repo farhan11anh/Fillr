@@ -37,59 +37,59 @@ This extension is built on a modern web stack that guarantees high performance:
 
 ## 📖 Usage Guide
 
-### 1. Pemasangan di Google Chrome (Developer Mode)
+### 1. Installation in Google Chrome (Developer Mode)
 
-Ada dua cara menyiapkan folder ekstensi sebelum dipasang ke Chrome: **dari file ZIP (tanpa build)** atau **dari source code**.
+There are two ways to prepare the extension folder before loading it into Chrome: **from a release ZIP (no build required)** or **building from source**.
 
-#### Opsi A: Dari File ZIP (Rilis / Distribusi)
-1. Unduh file ZIP ekstensi (misalnya `chrome-mv3.zip`).
-2. Ekstrak file ZIP tersebut ke folder permanen di komputer Anda (jangan dihapus setelah dipasang, karena Chrome membaca file langsung dari folder ini).
-3. Pastikan di dalam folder hasil ekstrak terdapat file `manifest.json`.
+#### Option A: From a Release ZIP (Recommended)
+1. Download the extension ZIP file from the **Releases** page (e.g., `fillr-kit-<version>-chrome.zip`).
+2. Extract the ZIP file into a permanent folder on your computer (do not delete this folder after installation, as Chrome loads the extension directly from it).
+3. Verify that the extracted folder contains a `manifest.json` file.
 
-#### Opsi B: Build dari Source Code
-1. Pastikan **Node.js** sudah terpasang di komputer Anda.
-2. Clone repositori ini lalu masuk ke direktori proyek.
+#### Option B: Build from Source Code
+1. Make sure **Node.js** (v20.19+ / v22+ / v24+) is installed on your machine.
+2. Clone this repository and navigate into the project directory.
 3. Install dependencies:
    ```bash
    npm install
    ```
-4. Jalankan build untuk Chrome (Manifest V3):
+4. Build the extension for Chrome (Manifest V3):
    ```bash
    npm run build
    ```
-5. Hasil build akan tersedia di folder `.output/chrome-mv3/`.
+5. The built extension will be generated in the `.output/chrome-mv3/` directory.
 
-> **Catatan (Mode Pengembangan):** Jika ingin menjalankan ekstensi dengan hot-reload saat development, cukup jalankan `npm run dev` — WXT akan otomatis membuka jendela Chrome dengan ekstensi terpasang.
+> **Note (Development Mode):** To run the extension with hot-reload during development, run `npm run dev` — WXT will automatically launch a Chrome window with the extension loaded.
 
-#### Langkah Pemasangan di Chrome
-1. Buka **Google Chrome**, lalu ketik alamat berikut di address bar dan tekan **Enter**:
+#### Loading the Extension into Chrome
+1. Open **Google Chrome**, type the following address into the address bar, and press **Enter**:
    ```
    chrome://extensions/
    ```
-2. Aktifkan toggle **Developer mode** (Mode pengembang) di pojok kanan atas halaman.
-3. Klik tombol **Load unpacked** (Muat yang belum dibuka paketnya) yang muncul di pojok kiri atas.
-4. Pilih folder ekstensi:
-   - Jika memakai **Opsi A**: pilih folder hasil ekstrak yang berisi `manifest.json`.
-   - Jika memakai **Opsi B**: pilih folder `.output/chrome-mv3/`.
-5. Klik **Select Folder** / **Open**. Ekstensi **FillrKit** kini akan muncul di daftar ekstensi.
-6. *(Opsional)* Agar mudah diakses, klik ikon **Extensions** (puzzle) di pojok kanan atas toolbar Chrome, lalu klik ikon **Pin** di sebelah **FillrKit**.
+2. Enable the **Developer mode** toggle in the top-right corner of the page.
+3. Click the **Load unpacked** button in the top-left corner.
+4. Select the extension folder:
+   - If using **Option A**: select the extracted folder containing `manifest.json`.
+   - If using **Option B**: select the `.output/chrome-mv3/` folder.
+5. Click **Select Folder** / **Open**. **FillrKit** will now appear in your extensions list.
+6. *(Optional)* For quick access, click the **Extensions** (puzzle piece) icon in the top-right Chrome toolbar and click the **Pin** icon next to **FillrKit**.
 
-#### Cara Update / Reload Ekstensi
-Jika ada pembaruan kode atau versi baru:
-1. Lakukan `npm run build` ulang (atau timpa isi folder lama dengan hasil ekstrak ZIP terbaru).
-2. Buka kembali `chrome://extensions/`.
-3. Cari kartu **FillrKit**, lalu klik ikon **Reload** (panah melingkar) di kanan bawah kartu ekstensi.
-4. Refresh tab halaman web yang sedang Anda uji.
+#### Updating / Reloading the Extension
+Whenever there is a new code update or release:
+1. Run `npm run build` again (or replace the contents of your existing folder with the newly extracted ZIP).
+2. Open `chrome://extensions/`.
+3. Locate the **FillrKit** card and click the **Reload** (circular arrow) icon at the bottom-right of the card.
+4. Refresh the web page tab you are testing.
 
-#### Troubleshooting Singkat
-- **Error `Manifest file is missing or unreadable`**: Pastikan Anda memilih folder yang langsung berisi `manifest.json` (contohnya `.output/chrome-mv3/`, bukan folder root proyek atau folder `.output/`).
-- **Ekstensi tidak bekerja di tab tertentu**: Pastikan halaman menggunakan protokol `http://` atau `https://` (ekstensi tidak berjalan di halaman internal seperti `chrome://` atau Chrome Web Store), lalu refresh halaman setelah pemasangan.
-- **Shortcut keyboard**: Anda dapat memicu autofill cepat dengan `Ctrl+Shift+F` (Windows/Linux) atau `Command+Shift+F` (macOS), dan menyesuaikannya di `chrome://extensions/shortcuts`.
+#### Quick Troubleshooting
+- **`Manifest file is missing or unreadable` error**: Make sure you select the folder that directly contains `manifest.json` (e.g., `.output/chrome-mv3/`, not the repository root or `.output/`).
+- **Extension does not run on a tab**: Ensure the page uses the `http://` or `https://` protocol (extensions cannot run on internal pages like `chrome://` or the Chrome Web Store), then refresh the page after installing.
+- **Keyboard shortcut**: You can trigger quick autofill with `Ctrl+Shift+F` (Windows/Linux) or `Command+Shift+F` (macOS), and customize it at `chrome://extensions/shortcuts`.
 
 ### 2. Autofill Feature Guide
-1. Open your testing application/web page (must be on the `http://` or `https://` protocol).
-2. Manually fill out the web form as you normally would (including selecting dropdowns or radio buttons).
-3. Click the **FillrKit** extension icon to open the interface.
-4. On the Autofill tab, click the **"Rekam Field & Value Saat Ini"** (Record Current Fields & Values) button. The extension will automatically recognize the names and locations of all inputs on the screen.
-5. Use the **"Skenario Aktif"** (Active Scenario) feature to separate data if you are testing a different flow. (e.g., click "Buat Baru" to create _Scenario 2_).
-6. When you refresh the page or reopen an empty form page, click the **"Terapkan Autofill"** (Apply Autofill) button and watch all fields automatically fill themselves (including complex dropdown options which will open and click themselves automatically).
+1. Open your target web application/page (must use the `http://` or `https://` protocol).
+2. Manually fill out the web form as you normally would (including selecting dropdowns, checkboxes, or radio buttons).
+3. Click the **FillrKit** extension icon to open the popup interface.
+4. On the **Autofill** tab, click the **Record Current Fields & Values** button. The extension will automatically detect and save the inputs and values on the page.
+5. Use the **Active Scenario** selector to manage multiple datasets for the same page (e.g., click **Create New** to add _Scenario 2_).
+6. When you refresh the page or reopen an empty form, click **Apply Autofill** (or press the keyboard shortcut) to automatically populate all recorded fields—including complex dropdowns, cascading inputs, and toggles.
