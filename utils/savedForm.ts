@@ -14,10 +14,16 @@ export interface SavedFormField {
   formIndex?: number;
 }
 
+export interface SavedModalAction {
+  modalSignature: string;
+  buttonText: string;
+}
+
 export interface Scenario {
   id: string;
   name: string;
   fields: SavedFormField[];
+  modalActions?: SavedModalAction[];
 }
 
 export interface ScenarioStore {

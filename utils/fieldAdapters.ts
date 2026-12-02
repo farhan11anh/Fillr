@@ -16,6 +16,39 @@ export interface FieldAdapter {
 import { callVueRpc } from './vueRpc';
 import { dlog } from './debug';
 
+/**
+ * Extracts the leading code/token from a composite frontend display string
+ * so backend autocomplete/inquiry endpoints receive the raw query key
+ * (e.g. "10210 - BENDUNGAN HILIR, JAKARTA" -> "10210", "ABALIDBS - PT. BPD BALI" -> "ABALIDBS").
+ */
+export const extractLeadingQueryToken = (fullValue: string, optionValue?: string): string => {
+  const cleanFull = (fullValue || '').trim();
+  const cleanOpt = (optionValue || '').trim();
+
+  if (cleanOpt && cleanOpt.length >= 3 && cleanOpt !== cleanFull && cleanFull.toLowerCase().startsWith(cleanOpt.toLowerCase())) {
+    return cleanOpt;
+  }
+
+  if (!cleanFull) return cleanOpt;
+
+  // 1. Standard composite separators used by frontend formatters (" - ", " | ", " / ", ": ", " (")
+  const sepMatch = cleanFull.match(/^([^\s\-|/(:]+(?:\s+[^\s\-|/(:]+)?)\s*(?:[-–|/:]|[(])/);
+  if (sepMatch && sepMatch[1]) {
+    const token = sepMatch[1].trim();
+    if (token.length >= 3 && token.length < cleanFull.length) {
+      return token;
+    }
+  }
+
+  // 2. Leading postal/numeric/alphanumeric code followed by space or comma (e.g. "10210 BENDUNGAN HILIR" or "10210, TANAH ABANG")
+  const firstTokenMatch = cleanFull.match(/^([A-Za-z0-9._-]{3,})[\s,]+.+$/);
+  if (firstTokenMatch && firstTokenMatch[1]) {
+    return firstTokenMatch[1].trim();
+  }
+
+  return cleanFull;
+};
+
 export const NativeSelectAdapter: FieldAdapter = {
   name: 'NativeSelect',
   detect: (element: Element) => element.tagName.toLowerCase() === 'select',
@@ -340,59 +373,67 @@ export const QuasarSelectAdapter: FieldAdapter = {
 
       // 2. If menu not opened or matching options not visible yet, type into input
       if (!menu && inputEl) {
-        if (debugMode) dlog('QuasarSelectAdapter', 'info', `Typing into searchable select input: ${primaryVal}`);
-        inputEl.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
-        inputEl.dispatchEvent(new FocusEvent('focus', { bubbles: true }));
-        try { inputEl.focus(); } catch (e) {}
+        const typeIntoSearchInput = (textToType: string) => {
+          inputEl.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+          inputEl.dispatchEvent(new FocusEvent('focus', { bubbles: true }));
+          try { inputEl.focus(); } catch (e) {}
 
-        const proto = Object.getPrototypeOf(inputEl);
-        const desc = Object.getOwnPropertyDescriptor(proto, 'value');
-        if (desc && desc.set) {
-          desc.set.call(inputEl, primaryVal);
-        } else {
-          inputEl.value = primaryVal as string;
+          const proto = Object.getPrototypeOf(inputEl);
+          const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+          if (desc && desc.set) {
+            desc.set.call(inputEl, textToType);
+          } else {
+            inputEl.value = textToType;
+          }
+
+          inputEl.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: textToType }));
+          inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+          inputEl.dispatchEvent(new Event('change', { bubbles: true }));
+          const lastChar = String(textToType).slice(-1) || 'Backspace';
+          inputEl.dispatchEvent(new KeyboardEvent('keydown', { key: lastChar, bubbles: true }));
+          inputEl.dispatchEvent(new KeyboardEvent('keyup', { key: lastChar, bubbles: true }));
+        };
+
+        // Build ordered search queries:
+        // 1) Leading token (e.g. "10210" from "10210 - BENDUNGAN HILIR") first so backend inquiry returns results
+        // 2) Full value (e.g. "10210 - BENDUNGAN HILIR") as fallback
+        // 3) 3-char prefix (e.g. "102") if leading token > 3 chars
+        // 4) Empty string "" (clear filter) as last resort
+        const leadingToken = extractLeadingQueryToken(String(primaryVal), optionValues[i]);
+        const shortPrefix = leadingToken.length > 3 ? leadingToken.slice(0, 3) : '';
+        const querySequence: Array<{ q: string; timeout: number; label: string }> = [];
+        const seenQueries = new Set<string>();
+
+        const pushQuery = (q: string, timeout: number, label: string) => {
+          if (seenQueries.has(q)) return;
+          seenQueries.add(q);
+          querySequence.push({ q, timeout, label });
+        };
+
+        if (leadingToken && leadingToken.length >= 3 && leadingToken !== primaryVal) {
+          pushQuery(leadingToken, 5000, 'leading-token');
+        }
+        pushQuery(String(primaryVal), 5000, 'full-value');
+        if (shortPrefix && shortPrefix.length >= 3) {
+          pushQuery(shortPrefix, 5000, 'short-prefix');
+        }
+        pushQuery('', 3000, 'clear-filter');
+
+        for (const step of querySequence) {
+          if (debugMode) dlog('QuasarSelectAdapter', 'info', `Typing [${step.label}] into searchable select: "${step.q}"`);
+          typeIntoSearchInput(step.q);
+          try {
+            const { menu: foundMenu } = await waitForMenuAndOptions(step.timeout, normCandidates);
+            menu = foundMenu;
+            break;
+          } catch (stepErr: any) {
+            if (debugMode) dlog('QuasarSelectAdapter', 'warn', `Query [${step.label}] ("${step.q}") did not yield matching option: ${stepErr.message}`);
+          }
         }
 
-        inputEl.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: primaryVal as string }));
-        inputEl.dispatchEvent(new Event('input', { bubbles: true }));
-        inputEl.dispatchEvent(new Event('change', { bubbles: true }));
-        inputEl.dispatchEvent(new KeyboardEvent('keydown', { key: String(primaryVal).slice(-1), bubbles: true }));
-        inputEl.dispatchEvent(new KeyboardEvent('keyup', { key: String(primaryVal).slice(-1), bubbles: true }));
-
-        try {
-          if (debugMode) dlog('QuasarSelectAdapter', 'info', `Waiting for menu after typing...`);
-          const { menu: foundMenu } = await waitForMenuAndOptions(5000, normCandidates);
-          menu = foundMenu;
-        } catch (err: any) {
-          // Fallback: try short prefix (min 3 chars) before clearing
-          const shortPrefix = String(optionValues[i] || primaryVal.slice(0, 3)).trim();
-          if (shortPrefix && shortPrefix.length >= 3 && shortPrefix !== primaryVal) {
-            if (debugMode) dlog('QuasarSelectAdapter', 'warn', `Menu wait failed. Retrying with short prefix "${shortPrefix}"`);
-            if (desc && desc.set) desc.set.call(inputEl, shortPrefix);
-            else inputEl.value = shortPrefix;
-            inputEl.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: shortPrefix }));
-            inputEl.dispatchEvent(new Event('input', { bubbles: true }));
-            inputEl.dispatchEvent(new KeyboardEvent('keyup', { key: shortPrefix.slice(-1), bubbles: true }));
-            try {
-              const { menu: foundMenu } = await waitForMenuAndOptions(5000, normCandidates);
-              menu = foundMenu;
-            } catch (fallbackErr) {
-              if (debugMode) dlog('QuasarSelectAdapter', 'warn', `Menu prefix retry failed: ${fallbackErr}`);
-            }
-          }
-          if (!menu) {
-            if (debugMode) dlog('QuasarSelectAdapter', 'warn', `Menu wait failed: ${err.message}. Retrying without filter`);
-            console.warn('Fallback: clearing Quasar select filter and retrying...');
-            inputEl.value = '';
-            inputEl.dispatchEvent(new Event('input', { bubbles: true }));
-            try {
-              const { menu: foundMenu } = await waitForMenuAndOptions(3000, normCandidates);
-              menu = foundMenu;
-            } catch (fallbackErr) {
-              if (debugMode) dlog('QuasarSelectAdapter', 'error', `Menu fallback failed`);
-              throw new Error(`Timeout waiting for dropdown menu options after fallback`);
-            }
-          }
+        if (!menu) {
+          if (debugMode) dlog('QuasarSelectAdapter', 'error', `All query fallbacks failed for "${primaryVal}"`);
+          throw new Error(`Timeout waiting for dropdown menu options after fallback`);
         }
       } else if (!menu) {
         // Dropdown without input: try wait menu once more with longer timeout

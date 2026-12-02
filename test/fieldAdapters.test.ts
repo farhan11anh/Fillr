@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { UniversalDropdownAdapter, QuasarSelectAdapter, QuasarBtnToggleAdapter, getAdapterForElement } from '../utils/fieldAdapters';
+import { UniversalDropdownAdapter, QuasarSelectAdapter, QuasarBtnToggleAdapter, extractLeadingQueryToken, getAdapterForElement } from '../utils/fieldAdapters';
 import { deepQuerySelectorAll } from '../utils/fieldUtils';
 
 describe('UniversalDropdownAdapter', () => {
@@ -156,5 +156,14 @@ describe('QuasarSelectAdapter enhancements', () => {
       <button class="q-btn">Kartu</button>
     `;
     expect(QuasarBtnToggleAdapter.read(btnToggle)).toBe('Rekening');
+  });
+
+  it('extracts leading query token for composite frontend dropdown values (e.g. Kode Pos Tujuan)', () => {
+    expect(extractLeadingQueryToken('10210 - BENDUNGAN HILIR - JAKARTA PUSAT')).toBe('10210');
+    expect(extractLeadingQueryToken('10210 BENDUNGAN HILIR')).toBe('10210');
+    expect(extractLeadingQueryToken('10210, TANAH ABANG')).toBe('10210');
+    expect(extractLeadingQueryToken('ABALIDBS - PT. BANK PEMBANGUNAN DAERAH BALI')).toBe('ABALIDBS');
+    expect(extractLeadingQueryToken('10210 (BENDUNGAN HILIR)')).toBe('10210');
+    expect(extractLeadingQueryToken('10210 - BENDUNGAN HILIR', '10210')).toBe('10210');
   });
 });
