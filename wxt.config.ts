@@ -1,4 +1,5 @@
 import { defineConfig } from 'wxt';
+import pkg from './package.json';
 
 // See https://wxt.dev/api/config.html
 export default defineConfig({
@@ -6,8 +7,8 @@ export default defineConfig({
   manifest: {
     name: 'FillrKit',
     description: 'A mode switcher extension for Autofill and Dev Tools',
-    version: '1.0.6',
-    version_name: '1.0.6   (Beta)',
+    version: pkg.version,
+    version_name: `${pkg.version} (Beta)`,
     permissions: ['storage', 'activeTab', 'scripting', 'webNavigation', 'tabs'],
     commands: {
       "fill-form": {
